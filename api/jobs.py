@@ -250,15 +250,20 @@ def rank_jobs(jobs, profile):
             cities = ("hyderabad", "bengaluru", "pune", "mumbai", "noida", "delhi", "chennai")
             listed_cities = {city for city in cities if city in location}
             desired_cities = {city for city in cities if city in preference}
+            location_name = location.split(",", 1)[0].strip()
+            named_location = bool(location_name and location_name not in {"india", "remote", "anywhere"} and
+                                  re.search(r"\b" + re.escape(location_name) + r"\b", preference))
             remote = explicitly_remote(job)
             in_office = re.search(r"\b(on.?site|office|hybrid)\b", mode)
-            if remote and not in_office and "remote" in preference:
+            remote_only = bool(re.fullmatch(r"(?:(?:fully |only )?remote(?: only)?|wfh|work from home)", preference.strip()))
+            if remote and not in_office and (remote_only or "remote" in preference):
                 reasons.append("Remote work is listed.")
-            elif listed_cities.intersection(desired_cities) or (not listed_cities and any(city in low for city in desired_cities)):
+            elif named_location or listed_cities.intersection(desired_cities):
                 reasons.append("A preferred city is listed.")
-            elif in_office and listed_cities and (desired_cities or "remote" in preference):
+            elif in_office and (remote_only or (listed_cities and desired_cities and "remote" not in preference)):
                 check_topics.append("Work location")
-                conflicts.append(f"The posting lists {job['location']} for office work. You prefer {profile['location']}.")
+                workplace = job.get("location") or "an office location to be confirmed"
+                conflicts.append(f"The posting lists {mode} work in {workplace}. You prefer {profile['location']}.")
                 questions.append(f"Is there a work option for someone who prefers {profile['location']}?")
             else:
                 check_topics.append("Work location")
@@ -280,7 +285,7 @@ def rank_jobs(jobs, profile):
                 conflicts.append(f"The posting lists a {opening_date.isoformat()} start. You’re available from {available.isoformat()}.")
                 questions.append(f"Would a start date of {available.isoformat()} or later work?")
             else:
-                reasons.append("The stated start date works with your availability.")
+                reasons.append(f"The posted start date of {opening_date.isoformat()} works with your availability.")
         status = ("Doesn’t fit your preferences" if conflicts else "Ask before applying" if checks else
                   "Worth applying" if reasons else "Review listing")
         question = questions[0] if questions else "Is this position still accepting applications?"

@@ -42,6 +42,6 @@ The app fetches the guide from the link in the participant brief on first start.
 ## Demo checklist
 
 - Ask about the AI FDE Accelerator, follow up about the schedule, and reopen the conversation.
-- Upload a fictional PDF or DOCX, check the extracted skills, add your preferences, and search live jobs. Show a job link and a missing detail worth confirming.
+- Upload a fictional PDF or DOCX, check the extracted skills, add your preferences, and search live jobs. Open the availability preview and try a different location or start date on the same cards. The preview uses the saved listings and consumes zero Gemini tokens.
 - Rate a reply and open the dashboard. Show the cost of a program response and that job matching does not add Gemini usage. Use a separate unrated chat to demonstrate inferred sentiment.
 - Open the deployed app and video in an incognito window. Make the source repository public, or grant the reviewer access to it.
