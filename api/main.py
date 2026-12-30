@@ -1,8 +1,6 @@
 from collections import Counter
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-import base64
-import binascii
 import hmac
 import os
 from pathlib import Path
@@ -11,7 +9,7 @@ import secrets
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
-from fastapi.responses import HTMLResponse
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -31,76 +29,11 @@ async def lifespan(_app):
 app = FastAPI(title="Alumnx eligibility assistant", lifespan=lifespan,
               docs_url=None, redoc_url=None, openapi_url=None)
 COOKIE = "alumnx_session"
-REVIEW_COOKIE = "alumnx_reviewer"
 
 
-def reviewer_cookie(password):
-    return hmac.digest(password.encode(), b"alumnx-reviewer-session", "sha256").hex()
-
-
-@app.middleware("http")
-async def reviewer_access(request: Request, call_next):
-    password = os.getenv("REVIEW_PASSWORD", "")
-    if password and request.url.path not in {"/healthz", "/review"}:
-        cookie = request.cookies.get(REVIEW_COOKIE, "").encode()
-        if hmac.compare_digest(cookie, reviewer_cookie(password).encode()):
-            return await call_next(request)
-        scheme, _, encoded = request.headers.get("authorization", "").partition(" ")
-        try:
-            supplied = base64.b64decode(encoded, validate=True) if scheme.lower() == "basic" else b""
-        except binascii.Error:
-            supplied = b""
-        if not hmac.compare_digest(supplied, ("reviewer:" + password).encode()):
-            return Response("Enter the reviewer login to open this demo.", status_code=401,
-                            headers={"WWW-Authenticate": 'Basic realm="Alumnx demo", charset="UTF-8"',
-                                     "Cache-Control": "no-store"})
-    return await call_next(request)
-
-
-@app.get("/review", response_class=HTMLResponse)
+@app.get("/review", include_in_schema=False)
 def open_reviewer_link():
-    return HTMLResponse("""<!doctype html>
-<html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Alumnx demo access</title>
-<p id="status" role="status">Opening the Alumnx demo…</p>
-<script>
-async function openDemo() {
-    const token = location.hash.slice(1);
-    const status = document.getElementById('status');
-    if (!/^[A-Za-z0-9_-]{20,128}$/.test(token)) {
-        status.textContent = 'Open the complete reviewer link from the submission.';
-        return;
-    }
-    try {
-        const response = await fetch('/review', {
-            method: 'POST', headers: {'X-Reviewer-Link': token}
-        });
-        if (!response.ok) {
-            status.textContent = 'This reviewer link is invalid. Check the link in the submission.';
-            return;
-        }
-        location.replace('/');
-    } catch {
-        status.textContent = 'The demo could not connect. Refresh this page to try again.';
-    }
-}
-openDemo();
-</script>
-</html>""", headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
-
-
-@app.post("/review")
-def redeem_reviewer_link(request: Request):
-    password = os.getenv("REVIEW_PASSWORD", "")
-    token = request.headers.get("x-reviewer-link", "")
-    if not password or not hmac.compare_digest(token.encode(), password.encode()):
-        raise HTTPException(403, "This reviewer link is invalid.")
-    response = Response(status_code=204, headers={"Cache-Control": "no-store"})
-    response.set_cookie(REVIEW_COOKIE, reviewer_cookie(password), max_age=60 * 60 * 24 * 14,
-                        httponly=True, secure=os.getenv("SECURE_COOKIES") == "1", samesite="strict")
-    return response
+    return RedirectResponse("/#", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/healthz")

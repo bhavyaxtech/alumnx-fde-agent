@@ -27,7 +27,7 @@ Deploy the root Dockerfile to a host that supports Docker and outbound HTTPS. It
 - Set the sponsored Gemini key and personal MCP URL as private runtime environment variables.
 - Set `DATABASE_URL` to a PostgreSQL database with the pgvector extension available. SQLite is the local default. To persist SQLite on a host without PostgreSQL, mount a writable volume and point `SQLITE_PATH` to a file on it.
 - Set `SECURE_COOKIES=1` when deployed over HTTPS.
-- Set a unique `REVIEW_PASSWORD` for a submission demo backed by the sponsored credits. Give reviewers the username `reviewer` and the password in the submission. Leave it blank for an open local preview. Configure the host health check at `/healthz`.
+- Configure the host health check at `/healthz`. The app opens at the root URL.
 - Optionally set `DASHBOARD_ADMIN_KEY` to a separate secret for team-level totals. The ordinary dashboard shows the current browser session.
 
 ## How it works
