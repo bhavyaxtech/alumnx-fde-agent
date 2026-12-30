@@ -41,8 +41,6 @@ a { color: #075f4d; text-underline-offset: .2em; }
 .welcome-mark { display: inline-grid; place-items: center; width: 58px; height: 58px; border-radius: 19px; background: #d5eee2; color: #065442; font-size: 1.9rem; }
 .welcome h2 { font-size: clamp(1.6rem, 4vw, 2.55rem); line-height: 1.08; letter-spacing: -.04em; margin: 18px 0 12px; }
 .welcome p { color: var(--muted); line-height: 1.6; margin: 0 auto; max-width: 410px; }
-.sample-resume { margin-top: 20px; }
-.welcome .sample-description { font-size: .84rem; margin-top: 6px; }
 .prompts { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
 .prompts button, .quiet, .feedback button { color: var(--accent-deep); background: white; border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: .88rem; }
 .prompts button:hover, .quiet:hover, .feedback button:hover, .feedback button[aria-pressed=true] { background: var(--tint); border-color: #8bc4ae; }
