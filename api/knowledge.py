@@ -21,6 +21,20 @@ SYNONYMS = {"cost": "price", "fees": "price", "fee": "price", "when": "date", "s
 # Allow only complete question shapes here. The lexical retriever below finds
 # candidates for Gemini, but a close keyword match cannot verify an answer.
 ACCELERATOR = r"(?:the )?(?:(?:alumnx )?ai )?fde accelerator(?: program)?"
+MENTORSHIP = r"(?:the )?(?:personali[sz]ed )?ai mentorship(?: program)?"
+PROGRAM_NAMES = (
+    (r"\b(?:ai (?:fde )?|fde )?accelerator with placement support\b", "AI FDE Accelerator with Placement Support"),
+    (r"\b(?:ai (?:fde )?|fde )?accelerator\s*(?:\(standard\)|standard(?: plan)?\b)", "AI FDE Accelerator Standard plan"),
+    (r"\b(?:ai (?:fde )?|fde )?accelerator\b", "AI FDE Accelerator"),
+    (rf"\b{MENTORSHIP}\b", "Personalised AI Mentorship"),
+)
+PROGRAM_FOLLOW_UPS = (
+    (r"how long (?:is (?:it|that|the program)|does (?:it|that|the program) last)|what is (?:its|the) duration",
+     "How long is the {program}?"),
+    (r"how much (?:does (?:it|that|the program) cost|is (?:it|that|the program))|what is (?:its|the) (?:fee|cost|price)",
+     "What is the fee for the {program}?"),
+    (r"when does (?:it|that|the program|the cohort) (?:start|begin)", "When does the {program} start?"),
+)
 VERIFIED_FACTS = (
     (
         r"(?:who (?:founded|started) (?:alumnx(?: ai labs)?)|who is (?:the )?founder of alumnx(?: ai labs)?)",
@@ -38,6 +52,16 @@ VERIFIED_FACTS = (
         "The Alumnx guide describes the AI FDE Accelerator as a live {0} program.",
     ),
     (
+        rf"(?:what is the (?:fee|cost|price) (?:for|of)|how much does) {ACCELERATOR}(?: cost)?",
+        r"(?m)^The two plans\nStandard \((₹[\d,]+ incl\. GST)\)\nWith Placement Support \((₹[\d,]+ incl\. GST)\)",
+        "The AI FDE Accelerator costs {0} for Standard or {1} with Placement Support.",
+    ),
+    (
+        rf"what is the (?:fee|cost|price) (?:for|of) {MENTORSHIP}",
+        r"(?m)^3\.2\s+Personalised AI Mentorship[^\n]*\n[^\n]+\n(₹[\d,]+)\nper participant\b",
+        "Personalised AI Mentorship costs {0} per participant.",
+    ),
+    (
         rf"when (?:does|did) {ACCELERATOR}(?: cohort)? (?:start|begin)",
         r"(?m)^(18 Jan to 26 Feb 2027)\s*$",
         "The Alumnx guide lists the AI FDE Accelerator cohort as {0}.",
@@ -50,6 +74,27 @@ VERIFIED_FACTS = (
 )
 
 
+def resolve_program_follow_up(question, messages):
+    """Use the latest explicitly named program in the user's recent turns."""
+    normalized = " ".join(question.lower().strip(" ?.!").replace("what's", "what is").split())
+    for shape, rewrite in PROGRAM_FOLLOW_UPS:
+        if not re.fullmatch(shape, normalized):
+            continue
+        for message in reversed([item for item in messages if item["role"] == "user"][-6:]):
+            previous = message["text"].lower()
+            mentions = set()
+            for pattern, program in PROGRAM_NAMES:
+                if re.search(pattern, previous):
+                    mentions.add(program)
+                    previous = re.sub(pattern, " ", previous)
+            if len(mentions) == 1:
+                return rewrite.format(program=mentions.pop())
+            if mentions:
+                break
+        return None
+    return question
+
+
 def verified_answer(question):
     normalized = " ".join(question.lower().strip(" ?.!").split())
     for shape, evidence, response in VERIFIED_FACTS:
@@ -57,7 +102,7 @@ def verified_answer(question):
             for index, (passage, _) in enumerate(PASSAGES, 1):
                 match = re.search(evidence, passage)
                 if match:
-                    return response.format(match.group(1)), [{"id": index, "url": SOURCE}]
+                    return response.format(*match.groups()), [{"id": index, "url": SOURCE}]
     return None
 
 

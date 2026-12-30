@@ -86,7 +86,7 @@ def topic(text):
     value = text.lower()
     if re.search(r"fee|price|cost|pay|stipend|refund", value):
         return "Fees and funding"
-    if re.search(r"date|when|schedule|timing|batch|duration|start", value):
+    if re.search(r"date|when|schedule|timing|batch|duration|start|how long", value):
         return "Dates and schedules"
     if re.search(r"founder|alumnx ai labs|who is", value):
         return "About Alumnx"
@@ -173,6 +173,7 @@ async def send_message(chat_id: str, data: ChatInput, owner=Depends(identity)):
     if not text:
         raise HTTPException(400, "Enter a question.")
     prior = [item["text"][:240] for item in chat["messages"][-2:]]
+    question = knowledge.resolve_program_follow_up(text, chat["messages"])
     if chat["title"] == "New conversation":
         chat["title"] = text[:54]
     chat["ended"] = False
@@ -189,10 +190,12 @@ async def send_message(chat_id: str, data: ChatInput, owner=Depends(identity)):
     chat["topics"].append(category)
     if re.search(r"^(hi+|hey|hello|thanks|thank you)[.! ]*$", text, re.I):
         reply, sources, usage = "Ask me about an Alumnx program, or upload a résumé to check which jobs fit.", [], None
+    elif question is None:
+        reply, sources, usage = "Which Alumnx program do you mean?", [], None
     else:
-        passages = knowledge.retrieve(text, " ".join(prior))
+        passages = knowledge.retrieve(question, " ".join(prior))
         profile = {key: chat["profile"][key] for key in ("year", "location", "availability") if chat["profile"][key]}
-        reply, sources, usage = await model.answer(text, prior, passages, profile)
+        reply, sources, usage = await model.answer(question, prior, passages, profile)
         if not sources or re.search(r"couldn.t find|could not verify|does not cover", reply, re.I):
             chat["unknown"].append(category)
     response = message("assistant", reply, citations=[{"id": s["id"], "url": s["url"]} for s in sources],
