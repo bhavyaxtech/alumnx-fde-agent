@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+.knowledge.txt
+*.sqlite*
+__pycache__/
+.venv/
+node_modules/
+.next/
+out/

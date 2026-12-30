@@ -1,0 +1,10 @@
+.git
+.env
+.env.*
+api/.venv
+api/.knowledge.txt
+api/*.sqlite*
+api/__pycache__
+web/.next
+web/node_modules
+web/out
