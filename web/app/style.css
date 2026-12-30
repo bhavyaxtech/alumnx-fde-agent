@@ -73,6 +73,9 @@ input:not([type=file]) { padding: 9px 11px; border: 1px solid #bfcfca; backgroun
 .tag { display: inline-block; padding: 4px 8px; border-radius: 6px; background: #dff4e9; color: #155244; font-size: .76rem; }
 .tag.warn { color: #813e22; background: #fbe9df; }
 .job-card .check { color: #725219; }
+.job-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; }
+.recruiter-question { display: grid; gap: 6px; margin-top: 10px; font-size: .86rem; }
+.recruiter-question textarea { width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 6px; font: inherit; resize: vertical; }
 .dashboard { padding: 23px 30px; overflow: auto; flex: 1; }
 .dash-heading h2 { margin: 0; }
 .dash-heading p { margin: 4px 0 18px; color: var(--muted); }

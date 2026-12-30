@@ -18,6 +18,38 @@ function post(data) {
   return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) };
 }
 
+function JobCard({ job }) {
+  const [copyState, setCopyState] = useState('');
+  const question = job.recruiter_question || `Hi, I’m interested in the ${job.title} role. Is it still accepting applications? Thanks!`;
+  const workDetails = [job.location, job.mode].filter(Boolean).join(' · ');
+
+  async function copyQuestion() {
+    try {
+      await navigator.clipboard.writeText(question);
+      setCopyState('copied');
+    } catch {
+      setCopyState('manual');
+    }
+  }
+
+  return <section className="job-card">
+    <span className={'tag ' + (job.conflict || job.status === 'Potential conflict' ? 'warn' : '')}>{job.status}</span>
+    <h3>{job.title}</h3>
+    {job.company && <p>{job.company}</p>}
+    {workDetails && <p className="muted">{workDetails}</p>}
+    {job.reasons.map(reason => <p key={reason}>{reason}</p>)}
+    {job.checks.map(check => <p className="check" key={check}>{check}</p>)}
+    <div className="job-actions">
+      <a href={job.url} target="_blank" rel="noreferrer">View job</a>
+      <button className="quiet" type="button" onClick={copyQuestion}>Copy recruiter question</button>
+      {copyState === 'copied' && <span className="muted" role="status">Copied</span>}
+    </div>
+    {copyState === 'manual' && <label className="recruiter-question">Copy this message
+      <textarea readOnly value={question} rows={3} onFocus={(event) => event.target.select()} />
+    </label>}
+  </section>;
+}
+
 function Breakdown({ title, values, empty }) {
   return <section className="metric-card">
     <h3>{title}</h3>
@@ -118,7 +150,7 @@ export default function Home() {
 
   function send(text = draft) {
     if (!text.trim()) return;
-    return task('Checking the guide…', async () => {
+    return task('Checking your request…', async () => {
       const active = await currentChat();
       const updated = await api('/chats/' + active.id + '/message', post({ text: text.trim() }));
       setChat(updated);
@@ -195,13 +227,11 @@ export default function Home() {
             <p>{m.text}</p>
             {!!m.citations?.length && <a className="source" href={m.citations[0].url} target="_blank" rel="noreferrer">Official Alumnx guide</a>}
             {m.usage && <small className="usage-note">{m.usage.input} input · {m.usage.output} output · {money(m.usage.cost)} estimated</small>}
-            {!!m.jobs?.length && <div className="job-stack">{m.jobs.map(job => <section key={job.url} className="job-card">
-              <span className={'tag ' + (job.status === 'Potential conflict' ? 'warn' : '')}>{job.status}</span>
-              <h3>{job.title}</h3>{job.company && <p>{job.company}</p>}
-              {job.reasons.map(reason => <p key={reason}>{reason}</p>)}
-              {job.checks.map(check => <p className="check" key={check}>{check}</p>)}
-              <a href={job.url} target="_blank" rel="noreferrer">View job</a>
-            </section>)}</div>}
+            {m.job_search && <small className="usage-note">
+              Alumnx Jobs · {m.job_search.keyword}{m.job_search.internship_only && ' · Internships only'}
+              {m.job_search.remote_only && ' · Remote only'} · 0 Gemini tokens
+            </small>}
+            {!!m.jobs?.length && <div className="job-stack">{m.jobs.map(job => <JobCard key={job.url} job={job} />)}</div>}
             {m.role === 'assistant' && <div className="feedback"><span>Was this helpful?</span>
               {reactions.map(label => <button key={label} disabled={!!busy} aria-pressed={chat.feedback.some(f => f.message_id === m.id && f.label === label)}
                 onClick={() => task('Saving feedback…', async () => setChat(await api('/chats/' + chat.id + '/feedback/' + m.id, post({ label }))))}>{label}</button>)}

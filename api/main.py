@@ -93,35 +93,51 @@ def topic(text):
     return "Programs and learning"
 
 
-def job_search_keyword(text):
+def job_search(text, previous=None):
     value = text.lower()
-    remote = re.search(r"\b(?:remote|wfh|work from home)\b", value)
+    remote_terms = r"\b(?:remote|wfh|work from home)\b"
+    remote = bool(re.search(remote_terms, value))
     roles = re.search(r"\b(?:jobs?|roles?|internships?|openings?|vacanc(?:y|ies)|positions?)\b", value)
     asks_about_work = re.search(r"\b(?:any|find|search|show|recommend|get|looking for|apply|list)\b", value)
     about_program = re.search(r"\b(?:courses?|programs?|cohorts?|fde talent hunt)\b", value)
-    follows_up_about_remote = re.fullmatch(r"(?:any|anything) remote[? ]*", value)
-    if not about_program and ((roles and (remote or asks_about_work)) or
-                              (remote and asks_about_work and "work" in value) or follows_up_about_remote):
-        return "remote" if remote else "software engineering intern"
-    return None
+    remote_only = re.fullmatch(r"(?:(?:any|anything|fully|only) )?(?:remote|wfh|work from home)(?: only)?[?!. ]*", value)
+    skills = jobs.skill_matches(value)
+    if about_program or not (remote_only or (roles and (remote or asks_about_work or skills))):
+        return None
+
+    internship = bool(re.search(r"\bintern(?:ship)?s?\b", value))
+    keywords = re.sub(remote_terms, " ", value)
+    keywords = re.sub(r"\b(?:please|can|could|you|me|i|am|find|search|show|recommend|get|looking|list|apply|"
+                      r"for|to|any|anything|only|fully|some|available|jobs?|roles?|internships?|openings?|"
+                      r"vacanc(?:y|ies)|positions?)\b", " ", keywords)
+    keywords = " ".join(keywords.strip(" ?!.,").split())[:100]
+    if remote and not skills and not keywords and previous:
+        return {**previous, "remote_only": True, "internship_only": previous["internship_only"] or internship}
+    keyword = " ".join(skills[:3]) if skills else keywords
+    return {"keyword": keyword or ("remote" if remote else "intern" if internship else "software engineering"),
+            "remote_only": remote, "internship_only": internship}
 
 
-async def job_reply(profile, keyword=None):
-    found, note = await jobs.fetch_jobs(profile, keyword) if keyword else await jobs.fetch_jobs(profile)
-    if keyword == "remote" and found:
+async def job_reply(profile, search=None):
+    keyword = search["keyword"] if search else None
+    remote_only = search and search["remote_only"]
+    found, note = await jobs.fetch_jobs(profile, keyword)
+    if remote_only and found:
         found = [job for job in found if jobs.explicitly_remote(job)]
         profile = {**profile, "location": "Remote"}
+    if search and search["internship_only"] and found:
+        found = [job for job in found if jobs.is_internship(job)]
     cards = jobs.rank_jobs(found, profile) if found else []
     if not note:
         if cards:
             note = ("Here are openings Alumnx Jobs lists as remote. I’ve flagged details you still need to confirm."
-                    if keyword == "remote" else
+                    if remote_only else
                     "Here are the closest matches I found. I’ve flagged anything worth confirming before you apply.")
         else:
-            note = ("I didn’t find an opening I could verify as remote in the current Alumnx Jobs results."
-                    if keyword == "remote" else
+            note = ("I didn’t find a match I could verify as remote in the current Alumnx Jobs results."
+                    if remote_only else
                     "I couldn’t find a matching opening. Try a broader skill search or revisit the listings later.")
-    return message("assistant", note, jobs=cards)
+    return message("assistant", note, jobs=cards, job_search=search)
 
 
 @app.get("/api/status")
@@ -162,11 +178,12 @@ async def send_message(chat_id: str, data: ChatInput, owner=Depends(identity)):
     chat["ended"] = False
     chat["ai_sentiment"] = None
     chat["messages"].append(message("user", text))
-    keyword = job_search_keyword(text)
-    if keyword:
+    previous_search = next((item["job_search"] for item in reversed(chat["messages"])
+                            if "job_search" in item), None)
+    search = job_search(text, previous_search)
+    if search:
         chat["topics"].append("Job matching")
-        query = keyword if keyword == "remote" or not chat["profile"]["skills"] else None
-        chat["messages"].append(await job_reply(chat["profile"], query))
+        chat["messages"].append(await job_reply(chat["profile"], search))
         return changed(owner, chat, revision)
     category = topic(text)
     chat["topics"].append(category)
@@ -268,7 +285,7 @@ def dashboard(request: Request, owner=Depends(identity)):
         "feedback": dict(Counter(f["label"] for c in chats for f in c["feedback"])),
         "sentiment": dict(Counter(c["ai_sentiment"] for c in chats if c["ai_sentiment"])),
         "job_checks": dict(Counter(check for c in chats for m in c["messages"] for job in m.get("jobs", [])
-                                   for check in job["checks"])),
+                                   for check in job.get("check_topics", job["checks"]))),
         "chats": [{"id": c["id"], "title": "Conversation " + str(i+1) if supplied else c["title"],
                    "replies": sum(m["role"]=="assistant" for m in c["messages"]),
                    **{key: sum(e[key] for e in c["usage"]) for key in totals}} for i,c in enumerate(chats)]

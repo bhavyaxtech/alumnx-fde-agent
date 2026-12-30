@@ -30,7 +30,8 @@ def redact(value):
 
 
 def skill_matches(text, skills=SKILLS):
-    return [skill for skill in skills if re.search(r"(?<![\w.])"+re.escape(skill)+r"(?![\w.+#])", text, re.I)]
+    text = re.sub(r"\breact\.?js\b", "React", text, flags=re.I)
+    return [skill for skill in skills if re.search(r"(?<![\w.])" + re.escape(skill) + r"(?![\w+#]|\.\w)", text, re.I)]
 
 
 def read_resume(filename, content):
@@ -124,9 +125,11 @@ def normalize_jobs(value):
         mode = pick("work_mode", "workMode", "workplace")
         batch = pick("graduation_year", "graduationYear", "batch")
         start = pick("start_date", "startDate")
+        employment_type = pick("employment_type", "employmentType", "job_type", "jobType")
         return [{"title": title[:150], "url": url, "company": pick("company", "company_name", "companyName", "employer")[:100],
                  "location": location, "mode": mode,
                  "details": " • ".join(filter(None, [location, mode,
+                         f"Employment type: {employment_type}" if employment_type else "",
                          f"Graduation year: {batch}" if batch else "",
                          f"Start date: {start}" if start else "",
                          pick("description", "jobDescription", "summary", "details"),
@@ -145,12 +148,13 @@ def parse_alumnx_list(value):
             continue
         details = block[title.end():link.start()].strip()
         location = re.search(r"(?i)\bLocation:\s*([^|\r\n]+)", details)
+        mode = re.search(r"(?i)\b(?:Work )?Mode:\s*([^|\r\n]+)", details)
         rows.append({
             "title": title["title"][:150],
             "company": (title["company"] or "").strip()[:100],
             "url": link.group(1),
             "location": location.group(1).strip() if location else "",
-            "mode": "",
+            "mode": mode.group(1).strip() if mode else "",
             "details": details[:3500],
         })
     return rows
@@ -201,9 +205,14 @@ def explicitly_remote(job):
     if re.search(r"\b(?:no remote|not remote|remote work (?:is )?not available)\b", details, re.I):
         return False
     if mode:
-        return bool(re.search(work_terms, mode, re.I) and not re.search(r"\b(?:hybrid|on.?site)\b", mode, re.I))
+        return bool(re.search(work_terms, mode, re.I) and not re.search(r"\b(?:hybrid|on.?site|office)\b", mode, re.I))
     return bool(re.search(work_terms, location, re.I) or
                 re.search(r"\b(?:fully remote|100% remote|remote only|work from home)\b", details, re.I))
+
+
+def is_internship(job):
+    return bool(re.search(r"\bintern(?:ship)?s?\b", job["title"], re.I) or
+                re.search(r"\b(?:employment|job|role) type:\s*internship\b", job["details"], re.I))
 
 
 def rank_jobs(jobs, profile):
@@ -213,22 +222,26 @@ def rank_jobs(jobs, profile):
         low = details.lower()
         matched = skill_matches(details + " " + job["title"], profile["skills"])
         reasons = ["Skills in common: " + ", ".join(matched[:5])] if matched else []
-        checks, conflicts = [], []
+        checks, conflicts, questions, check_topics = [], [], [], []
         year_hint = re.search(r"(?:graduat\w*(?:\s+year)?|batch(?:es)?|pass.?out)[^.;\n•]{0,35}", low)
         if not year_hint or not re.search(r"\b20[2-3][0-9]\b", year_hint.group(0)):
             year_hint = re.search(r"(?:20[2-3][0-9].{0,8}){1,3}\s*(?:batch|graduat\w*|pass.?out)", low)
         years = [int(y) for y in re.findall(r"\b(20[2-3][0-9])\b", year_hint.group(0))] if year_hint else []
         if profile["year"] and not years:
-            checks.append("Ask which graduation batches are eligible.")
+            check_topics.append("Graduation batch")
+            checks.append("The posting doesn’t specify eligible graduation batches.")
+            questions.append(f"Are students graduating in {profile['year']} eligible?")
         if years and profile["year"].isdigit():
             year = int(profile["year"])
             hint = year_hint.group(0)
             accepted = min(years) <= year <= max(years) if re.search(r"\d\s*(?:-|–|to)\s*\d", hint) else year in years
             accepted = accepted or ("earlier" in hint and year <= max(years)) or ("later" in hint and year >= min(years))
             if not accepted:
-                conflicts.append("The listed graduation batch differs from yours.")
+                check_topics.append("Graduation batch")
+                conflicts.append(f"The posting lists {', '.join(map(str, years))}. You graduate in {year}.")
+                questions.append(f"Do you also consider students graduating in {year}?")
             else:
-                reasons.append("The posting includes your graduation batch.")
+                reasons.append(f"Your {year} graduation batch meets the listed requirement.")
         preference = profile["location"].lower()
         if preference:
             location = job.get("location", "").lower().replace("bangalore", "bengaluru")
@@ -238,15 +251,19 @@ def rank_jobs(jobs, profile):
             listed_cities = {city for city in cities if city in location}
             desired_cities = {city for city in cities if city in preference}
             remote = explicitly_remote(job)
-            in_office = re.search(r"\b(on.?site|in.office|work from office|hybrid)\b", mode)
+            in_office = re.search(r"\b(on.?site|office|hybrid)\b", mode)
             if remote and not in_office and "remote" in preference:
                 reasons.append("Remote work is listed.")
             elif listed_cities.intersection(desired_cities) or (not listed_cities and any(city in low for city in desired_cities)):
                 reasons.append("A preferred city is listed.")
             elif in_office and listed_cities and (desired_cities or "remote" in preference):
-                conflicts.append("The listed office location is outside your preferences.")
+                check_topics.append("Work location")
+                conflicts.append(f"The posting lists {job['location']} for office work. You prefer {profile['location']}.")
+                questions.append(f"Is there a work option for someone who prefers {profile['location']}?")
             else:
-                checks.append("Confirm the work location and office days.")
+                check_topics.append("Work location")
+                checks.append("The work location or office days need confirmation.")
+                questions.append("Where is the role based, and how often would I need to be in the office?")
         if profile["availability"]:
             start = re.search(r"\b(?:start(?:\s+date)?|joining)\s*[:\-]?\s*(20\d{2}-\d{2}-\d{2})", low)
             try:
@@ -255,12 +272,22 @@ def rank_jobs(jobs, profile):
             except ValueError:
                 opening_date = None
             if opening_date is None:
-                checks.append("Confirm the start date works with your availability.")
+                check_topics.append("Start date")
+                checks.append("The posting doesn’t give a start date I can compare.")
+                questions.append(f"What is the expected start date? I’m available from {profile['availability']}.")
             elif opening_date < available:
-                conflicts.append("The stated start date is before you are available.")
+                check_topics.append("Start date")
+                conflicts.append(f"The posting lists a {opening_date.isoformat()} start. You’re available from {available.isoformat()}.")
+                questions.append(f"Would a start date of {available.isoformat()} or later work?")
             else:
                 reasons.append("The stated start date works with your availability.")
-        status = "Potential conflict" if conflicts else "One or more details to confirm" if checks else "Worth reviewing"
+        status = ("Doesn’t fit your preferences" if conflicts else "Ask before applying" if checks else
+                  "Worth applying" if reasons else "Review listing")
+        question = questions[0] if questions else "Is this position still accepting applications?"
+        recruiter_question = f"Hi, I’m interested in the {job['title']} role. {question} Thanks!"
         cards.append({"title": job["title"], "company": job["company"], "url": job["url"], "status":status,
-                      "reasons": reasons, "checks": conflicts + checks, "score": 5*len(matched)+len(reasons)-len(checks)-20*len(conflicts)})
-    return sorted(cards, key=lambda card: -card["score"])[:3]
+                      "location": job.get("location", ""), "mode": job.get("mode", ""),
+                      "reasons": reasons, "checks": conflicts + checks, "conflict": bool(conflicts),
+                      "check_topics": check_topics,
+                      "recruiter_question": recruiter_question, "score": 5 * len(matched) + len(reasons) - len(checks)})
+    return sorted(cards, key=lambda card: (card["conflict"], -card["score"]))[:3]
