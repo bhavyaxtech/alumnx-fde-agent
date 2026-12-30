@@ -7,7 +7,6 @@ from fastapi.testclient import TestClient
 
 import jobs
 import main
-import model
 import store
 
 
@@ -50,43 +49,11 @@ class JobSearchTests(unittest.TestCase):
         self.assertTrue(jobs.explicitly_remote(remote))
         self.assertFalse(jobs.explicitly_remote(hybrid))
 
-    def test_conflicts_rank_after_unknown_and_unknown_has_a_question(self):
+    def test_conflicts_rank_after_unknown_and_unknown_has_an_eligibility_check(self):
         profile = main.Profile(skills=["React", "Python", "Java", "Django"], year="2027").model_dump()
         items = [posting("React Conflict", "Office", "React, Python, Java, Django. Eligible batch: 2026."),
                  posting("React Intern", "Remote", "React.js")]
         unknown, conflicting = jobs.rank_jobs(items, profile)
         self.assertEqual(unknown["status"], "Ask before applying")
-        self.assertIn("Are students graduating in 2027 eligible?", unknown["recruiter_question"])
+        self.assertEqual(unknown["check_topics"], ["Graduation batch"])
         self.assertTrue(conflicting["conflict"])
-
-    def test_availability_preview_uses_original_cards_without_saving_or_calling_services(self):
-        results = [posting("React Intern", "Hybrid", "React. Start date: 2027-05-01."),
-                   posting("Python Intern", "Remote", "Python.")]
-        with tempfile.TemporaryDirectory() as temp, \
-                patch.object(store, "DATABASE_URL", ""), \
-                patch.object(store, "SQLITE_PATH", str(Path(temp) / "chats.sqlite")), \
-                patch.object(jobs, "fetch_jobs", new_callable=AsyncMock, return_value=(results, "")) as fetch, \
-                patch.object(model, "generate", new_callable=AsyncMock) as generate:
-            store.initialize()
-            client = TestClient(main.app)
-            chat_id = client.post("/api/chats").json()["id"]
-            chat_url = f"/api/chats/{chat_id}"
-            saved = client.post(chat_url + "/jobs", json={"skills": ["React"], "year": "2027",
-                                                         "availability": "2027-06-01", "location": "Remote"}).json()
-            result = saved["messages"][-1]
-            preview_url = f"{chat_url}/jobs/{result['id']}/preview"
-            response = client.post(preview_url, json={"availability": "2027-05-01", "location": "Hyderabad"})
-            self.assertEqual(response.status_code, 200)
-            previews = response.json()["jobs"]
-            self.assertEqual([card["url"] for card in result["jobs"]], [card["url"] for card in previews])
-            original = next(card for card in result["jobs"] if card["title"] == "React Intern")
-            updated = next(card for card in previews if card["title"] == "React Intern")
-            self.assertTrue(original["conflict"])
-            self.assertEqual(updated["status"], "Ask before applying")
-            self.assertIn("A preferred city is listed.", updated["reasons"])
-            self.assertTrue(any("2027-05-01" in reason for reason in updated["reasons"]))
-            self.assertEqual(updated["check_topics"], ["Graduation batch"])
-            self.assertEqual(client.get(chat_url).json(), saved)
-            self.assertEqual(TestClient(main.app).post(preview_url, json={}).status_code, 404)
-            fetch.assert_awaited_once()
-            generate.assert_not_called()

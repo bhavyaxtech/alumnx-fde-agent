@@ -34,7 +34,7 @@ Deploy the root Dockerfile to a host that supports Docker and outbound HTTPS. It
 
 1. Next.js sends chat and uploads to FastAPI. An anonymous cookie restores chats in the same browser. PostgreSQL or SQLite stores preferences, redacted chat history, and usage.
 2. Program questions use local hashed text vectors and lexical scoring to find up to three official guide passages. Gemini receives the selected passages and bounded context. If there is no match, the app asks a follow-up or reports the gap without a Gemini call.
-3. PDF and DOCX files are parsed in memory. The student confirms the extracted skills and preferences. The server searches Alumnx Jobs through its read-only MCP tools. Follow-ups such as “Remote only” reuse the last job keyword and filter by the posting’s work mode. Python ranks jobs with clear conflicts below other results. Each card includes a recruiter question the student can copy.
+3. PDF and DOCX files are parsed in memory. The student confirms the extracted skills and preferences. The server searches Alumnx Jobs through its read-only MCP tools. Follow-ups such as “Remote only” reuse the last job keyword and filter by the posting’s work mode. Python ranks jobs with clear conflicts below other results.
 4. Students can rate each answer. Ending a conversation without feedback triggers up to one short Gemini sentiment check. The dashboard shows direct feedback and inferred sentiment separately, along with conversation and stage-level usage.
 
 The app fetches the guide from the link in the participant brief on first start. It caches a local copy in `api/.knowledge.txt`. Remove the ignored cache and restart to refresh the guide. The application only stores chat and the editable structured profile, and does not keep uploaded files. Use a fictional résumé for a public demo.
@@ -42,6 +42,6 @@ The app fetches the guide from the link in the participant brief on first start.
 ## Demo checklist
 
 - Ask about the AI FDE Accelerator, follow up about the schedule, and reopen the conversation.
-- Upload a fictional PDF or DOCX, check the extracted skills, add your preferences, and search live jobs. Open the availability preview and try a different location or start date on the same cards. The preview uses the saved listings and consumes zero Gemini tokens.
+- Upload a fictional PDF or DOCX, check the extracted skills, add your preferences, and search live jobs. Show a job link and a missing eligibility detail worth confirming.
 - Rate a reply and open the dashboard. Show the cost of a program response and that job matching does not add Gemini usage. Use a separate unrated chat to demonstrate inferred sentiment.
 - Open the deployed app and video in an incognito window. Make the source repository public, or grant the reviewer access to it.

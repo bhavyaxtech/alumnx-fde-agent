@@ -18,87 +18,18 @@ function post(data) {
   return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) };
 }
 
-function JobCard({ job, originalStatus }) {
-  const [copyState, setCopyState] = useState('');
-  const question = job.recruiter_question || `Hi, I’m interested in the ${job.title} role. Is it still accepting applications? Thanks!`;
+function JobCard({ job }) {
   const workDetails = [job.location, job.mode].filter(Boolean).join(' · ');
-
-  async function copyQuestion() {
-    try {
-      await navigator.clipboard.writeText(question);
-      setCopyState('copied');
-    } catch {
-      setCopyState('manual');
-    }
-  }
 
   return <section className="job-card">
     <span className={'tag ' + (job.conflict || job.status === 'Potential conflict' ? 'warn' : '')}>{job.status}</span>
-    {originalStatus && originalStatus !== job.status && <span className="previous-status muted">Originally {originalStatus.toLowerCase()}</span>}
     <h3>{job.title}</h3>
     {job.company && <p>{job.company}</p>}
     {workDetails && <p className="muted">{workDetails}</p>}
     {job.reasons.map(reason => <p key={reason}>{reason}</p>)}
     {job.checks.map(check => <p className="check" key={check}>{check}</p>)}
-    <div className="job-actions">
-      <a href={job.url} target="_blank" rel="noreferrer">View job</a>
-      <button className="quiet" type="button" onClick={copyQuestion}>Copy recruiter question</button>
-      {copyState === 'copied' && <span className="muted" role="status">Copied</span>}
-    </div>
-    {copyState === 'manual' && <label className="recruiter-question">Copy this message
-      <textarea readOnly value={question} rows={3} onFocus={(event) => event.target.select()} />
-    </label>}
+    <a className="job-link" href={job.url} target="_blank" rel="noreferrer">View job</a>
   </section>;
-}
-
-function JobResults({ chatId, result }) {
-  const [location, setLocation] = useState(result.job_profile?.location ?? '');
-  const [availability, setAvailability] = useState(result.job_profile?.availability ?? '');
-  const [preview, setPreview] = useState(null);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState('');
-
-  async function updatePreview(event) {
-    event.preventDefault();
-    setPending(true);
-    setError('');
-    try {
-      const data = await api(`/chats/${chatId}/jobs/${result.id}/preview`, post({ location, availability: availability || null }));
-      setPreview(data.jobs);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setPending(false);
-    }
-  }
-
-  function resetPreview() {
-    setLocation(result.job_profile.location);
-    setAvailability(result.job_profile.availability);
-    setPreview(null);
-    setError('');
-  }
-
-  return <>
-    {result.job_profile && <details className="availability-preview">
-      <summary>Preview a different start date or work location</summary>
-      <form className="profile" onSubmit={updatePreview}>
-        <div className="preview-fields">
-          <label>Available from <input type="date" value={availability} onChange={(e) => setAvailability(e.target.value)} disabled={pending} /></label>
-          <label>Preferred work location <input value={location} onChange={(e) => setLocation(e.target.value)} maxLength={90} placeholder="Hyderabad or remote" disabled={pending} /></label>
-        </div>
-        <div className="job-actions">
-          <button className="primary" disabled={pending}>{pending ? 'Updating…' : 'Update preview'}</button>
-          {preview && <button className="quiet" type="button" onClick={resetPreview} disabled={pending}>Reset preview</button>}
-        </div>
-        {error && <p className="check" role="alert">{error}</p>}
-      </form>
-    </details>}
-    {preview && <small className="usage-note" role="status">Preview applied to the same listings · 0 Gemini tokens</small>}
-    <div className="job-stack">{(preview || result.jobs).map((job, index) =>
-      <JobCard key={`${job.url}:${job.recruiter_question}`} job={job} originalStatus={preview && result.jobs[index].status} />)}
-    </div>
-  </>;
 }
 
 function Breakdown({ title, values, empty }) {
@@ -282,7 +213,7 @@ export default function Home() {
               Alumnx Jobs · {m.job_search.keyword}{m.job_search.internship_only && ' · Internships only'}
               {m.job_search.remote_only && ' · Remote only'} · 0 Gemini tokens
             </small>}
-            {!!m.jobs?.length && <JobResults chatId={chat.id} result={m} />}
+            {!!m.jobs?.length && <div className="job-stack">{m.jobs.map(job => <JobCard key={job.url} job={job} />)}</div>}
             {m.role === 'assistant' && <div className="feedback"><span>Was this helpful?</span>
               {reactions.map(label => <button key={label} disabled={!!busy} aria-pressed={chat.feedback.some(f => f.message_id === m.id && f.label === label)}
                 onClick={() => task('Saving feedback…', async () => setChat(await api('/chats/' + chat.id + '/feedback/' + m.id, post({ label }))))}>{label}</button>)}

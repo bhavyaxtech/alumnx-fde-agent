@@ -222,7 +222,7 @@ def rank_jobs(jobs, profile):
         low = details.lower()
         matched = skill_matches(details + " " + job["title"], profile["skills"])
         reasons = ["Skills in common: " + ", ".join(matched[:5])] if matched else []
-        checks, conflicts, questions, check_topics = [], [], [], []
+        checks, conflicts, check_topics = [], [], []
         year_hint = re.search(r"(?:graduat\w*(?:\s+year)?|batch(?:es)?|pass.?out)[^.;\n•]{0,35}", low)
         if not year_hint or not re.search(r"\b20[2-3][0-9]\b", year_hint.group(0)):
             year_hint = re.search(r"(?:20[2-3][0-9].{0,8}){1,3}\s*(?:batch|graduat\w*|pass.?out)", low)
@@ -230,7 +230,6 @@ def rank_jobs(jobs, profile):
         if profile["year"] and not years:
             check_topics.append("Graduation batch")
             checks.append("The posting doesn’t specify eligible graduation batches.")
-            questions.append(f"Are students graduating in {profile['year']} eligible?")
         if years and profile["year"].isdigit():
             year = int(profile["year"])
             hint = year_hint.group(0)
@@ -239,7 +238,6 @@ def rank_jobs(jobs, profile):
             if not accepted:
                 check_topics.append("Graduation batch")
                 conflicts.append(f"The posting lists {', '.join(map(str, years))}. You graduate in {year}.")
-                questions.append(f"Do you also consider students graduating in {year}?")
             else:
                 reasons.append(f"Your {year} graduation batch meets the listed requirement.")
         preference = profile["location"].lower()
@@ -264,11 +262,9 @@ def rank_jobs(jobs, profile):
                 check_topics.append("Work location")
                 workplace = job.get("location") or "an office location to be confirmed"
                 conflicts.append(f"The posting lists {mode} work in {workplace}. You prefer {profile['location']}.")
-                questions.append(f"Is there a work option for someone who prefers {profile['location']}?")
             else:
                 check_topics.append("Work location")
                 checks.append("The work location or office days need confirmation.")
-                questions.append("Where is the role based, and how often would I need to be in the office?")
         if profile["availability"]:
             start = re.search(r"\b(?:start(?:\s+date)?|joining)\s*[:\-]?\s*(20\d{2}-\d{2}-\d{2})", low)
             try:
@@ -279,20 +275,16 @@ def rank_jobs(jobs, profile):
             if opening_date is None:
                 check_topics.append("Start date")
                 checks.append("The posting doesn’t give a start date I can compare.")
-                questions.append(f"What is the expected start date? I’m available from {profile['availability']}.")
             elif opening_date < available:
                 check_topics.append("Start date")
                 conflicts.append(f"The posting lists a {opening_date.isoformat()} start. You’re available from {available.isoformat()}.")
-                questions.append(f"Would a start date of {available.isoformat()} or later work?")
             else:
                 reasons.append(f"The posted start date of {opening_date.isoformat()} works with your availability.")
         status = ("Doesn’t fit your preferences" if conflicts else "Ask before applying" if checks else
                   "Worth applying" if reasons else "Review listing")
-        question = questions[0] if questions else "Is this position still accepting applications?"
-        recruiter_question = f"Hi, I’m interested in the {job['title']} role. {question} Thanks!"
         cards.append({"title": job["title"], "company": job["company"], "url": job["url"], "status":status,
                       "location": job.get("location", ""), "mode": job.get("mode", ""),
                       "reasons": reasons, "checks": conflicts + checks, "conflict": bool(conflicts),
                       "check_topics": check_topics,
-                      "recruiter_question": recruiter_question, "score": 5 * len(matched) + len(reasons) - len(checks)})
+                      "score": 5 * len(matched) + len(reasons) - len(checks)})
     return sorted(cards, key=lambda card: (card["conflict"], -card["score"]))[:3]

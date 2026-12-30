@@ -1,6 +1,6 @@
 from collections import Counter
 from contextlib import asynccontextmanager
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 import hmac
 import os
 from pathlib import Path
@@ -82,11 +82,6 @@ class Feedback(BaseModel):
     label: str = Field(pattern=r"^(Happy|Neutral|Not happy)$")
 
 
-class AvailabilityPreview(BaseModel):
-    availability: date | None = None
-    location: str = Field(default="", max_length=90)
-
-
 def topic(text):
     value = text.lower()
     if re.search(r"fee|price|cost|pay|stipend|refund", value):
@@ -142,12 +137,7 @@ async def job_reply(profile, search=None):
             note = ("I didn’t find a match I could verify as remote in the current Alumnx Jobs results."
                     if remote_only else
                     "I couldn’t find a matching opening. Try a broader skill search or revisit the listings later.")
-    snapshot = {}
-    if cards:
-        by_url = {job["url"]: job for job in found}
-        snapshot = {"job_snapshot": [by_url[card["url"]] for card in cards],
-                    "job_profile": {key: profile[key] for key in ("skills", "year", "location", "availability")}}
-    return message("assistant", note, jobs=cards, job_search=search, **snapshot)
+    return message("assistant", note, jobs=cards, job_search=search)
 
 
 @app.get("/api/status")
@@ -251,18 +241,6 @@ async def match_jobs(chat_id: str, data: Profile, owner=Depends(identity)):
     chat["messages"].append(message("user", "Check which jobs fit my profile"))
     chat["messages"].append(await job_reply(profile))
     return changed(owner, chat, revision)
-
-
-@app.post("/api/chats/{chat_id}/jobs/{message_id}/preview")
-def preview_job_availability(chat_id: str, message_id: str, data: AvailabilityPreview, owner=Depends(identity)):
-    _, chat = store.get(owner, chat_id)
-    result = next((item for item in chat["messages"] if item["id"] == message_id), None)
-    if not result or not result.get("job_snapshot"):
-        raise HTTPException(404, "Run a new job search to preview availability.")
-    profile = {**result["job_profile"], "location": jobs.redact(data.location.strip()),
-               "availability": data.availability.isoformat() if data.availability else ""}
-    cards = {card["url"]: card for card in jobs.rank_jobs(result["job_snapshot"], profile)}
-    return {"jobs": [cards[card["url"]] for card in result["jobs"]]}
 
 
 @app.post("/api/chats/{chat_id}/feedback/{message_id}")
