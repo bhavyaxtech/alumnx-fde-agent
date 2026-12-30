@@ -159,16 +159,26 @@ export default function Home() {
     });
   }
 
-  function upload(selected) {
-    return task('Reading your résumé…', async () => {
-      const active = await currentChat();
+  function upload(readFile, { sample = false } = {}) {
+    return task(sample ? 'Reading the sample résumé…' : 'Reading your résumé…', async () => {
+      const selected = await readFile();
+      const active = sample ? await api('/chats', post({})) : await currentChat();
       const body = new FormData();
       body.append('file', selected);
       const updated = await api('/chats/' + active.id + '/resume', { method: 'POST', body });
       setChat(updated);
+      if (sample) setDraft('');
       edit(updated.profile);
       await refresh();
     });
+  }
+
+  function trySample() {
+    return upload(async () => {
+      const response = await fetch('/sample-student-resume.docx');
+      if (!response.ok) throw new Error('The sample résumé couldn’t load. Please try again.');
+      return new File([await response.blob()], 'sample-student-resume.docx');
+    }, { sample: true });
   }
 
   function search(event) {
@@ -221,6 +231,8 @@ export default function Home() {
         <div className="feed" aria-live="polite">
           {!chat?.messages.length && <div className="welcome"><span className="welcome-mark" aria-hidden="true">✳</span>
             <h2>What would you like to check?</h2><p>Ask about an Alumnx program or share a résumé to see which jobs fit your skills and schedule.</p>
+            <button className="primary sample-resume" type="button" onClick={trySample} disabled={!!busy}>Try with a sample résumé</button>
+            <p className="sample-description">Use a fictional student graduating in 2027.</p>
             <div className="prompts">{samples.map(sample => <button onClick={() => send(sample)} disabled={!!busy} key={sample}>{sample}</button>)}</div>
           </div>}
           {chat?.messages.map(m => <article key={m.id} className={'message ' + m.role}>
@@ -257,9 +269,10 @@ export default function Home() {
             <button className="primary" disabled={!draft.trim() || !!busy}>Send</button>
           </form>
           <div className="compose-actions">
-            <input ref={file} type="file" accept=".pdf,.docx" hidden onChange={(event) => { const selected = event.target.files[0]; event.target.value = ''; if (selected) upload(selected); }} />
+            <input ref={file} type="file" accept=".pdf,.docx" hidden onChange={(event) => { const selected = event.target.files[0]; event.target.value = ''; if (selected) upload(() => selected); }} />
             <button className="quiet" type="button" onClick={() => file.current.click()} disabled={!!busy}>Attach résumé</button>
             <button className="quiet" type="button" onClick={() => edit()} disabled={!!busy}>Job preferences</button>
+            {!!chat?.messages.length && <button className="quiet" type="button" onClick={trySample} disabled={!!busy}>Try with a sample résumé</button>}
             <span>PDF or Word · 4 MB max</span>
             {connections?.sponsored && <span>Alumnx can review AI prompts and replies. Keep personal details out of chat.</span>}
           </div>
